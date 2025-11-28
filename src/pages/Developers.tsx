@@ -23,6 +23,8 @@ export default function Developers() {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [experienceFilter, setExperienceFilter] = useState<string>("all")
+  const [selectedSkills, setSelectedSkills] = useState<number[]>([])
+  const [allSkills, setAllSkills] = useState<{ id: number; name: string }[]>([])
   const session = useAuthStore((s) => s.session)
   const navigate = useNavigate()
 
@@ -33,8 +35,12 @@ export default function Developers() {
   async function load() {
     setLoading(true)
     try {
-      const res = await api.get<ListResponse<Developer>>('/api/developers')
-      setItems(res.items)
+      const [devsRes, skillsRes] = await Promise.all([
+        api.get<ListResponse<Developer>>('/api/developers'),
+        api.get<ListResponse<{ id: number; name: string }>>('/api/skills')
+      ])
+      setItems(devsRes.items)
+      setAllSkills(skillsRes.items)
     } catch (error) {
       console.error("Erreur lors du chargement des développeurs", error)
     } finally {
@@ -43,6 +49,15 @@ export default function Developers() {
   }
 
   useEffect(() => { load() }, [])
+
+  // Toggle sélection de compétence
+  const toggleSkill = (skillId: number) => {
+    setSelectedSkills(prev =>
+      prev.includes(skillId)
+        ? prev.filter(id => id !== skillId)
+        : [...prev, skillId]
+    )
+  }
 
   // Filtrage des développeurs
   const filteredItems = useMemo(() => {
@@ -65,8 +80,17 @@ export default function Developers() {
       filtered = filtered.filter(dev => dev.experience_level === experienceFilter)
     }
 
+    // Filtre par compétences sélectionnées (doit avoir TOUTES les compétences sélectionnées)
+    if (selectedSkills.length > 0) {
+      filtered = filtered.filter(dev =>
+        selectedSkills.every(skillId =>
+          dev.skills?.some(devSkill => devSkill.id === skillId)
+        )
+      )
+    }
+
     return filtered
-  }, [items, searchQuery, experienceFilter])
+  }, [items, searchQuery, experienceFilter, selectedSkills])
 
   function handleContact(developerId: number) {
     if (!session) {
@@ -157,7 +181,43 @@ export default function Developers() {
               </Select>
             </div>
 
-            {(searchQuery || experienceFilter !== "all") && (
+            {/* Filtre par compétences */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                  <Code className="h-4 w-4" />
+                  Filtrer par compétences {selectedSkills.length > 0 && `(${selectedSkills.length})`}
+                </span>
+                {selectedSkills.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedSkills([])}
+                    className="h-7 text-xs"
+                  >
+                    Réinitialiser
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2 max-h-[200px] overflow-y-auto p-2 border rounded-md bg-gray-50">
+                {allSkills.map(skill => (
+                  <label
+                    key={skill.id}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border cursor-pointer hover:bg-white transition-colors bg-white"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedSkills.includes(skill.id)}
+                      onChange={() => toggleSkill(skill.id)}
+                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm">{skill.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {(searchQuery || experienceFilter !== "all" || selectedSkills.length > 0) && (
               <p className="text-sm text-muted-foreground">
                 {filteredItems.length} résultat{filteredItems.length > 1 ? 's' : ''} trouvé{filteredItems.length > 1 ? 's' : ''}
               </p>

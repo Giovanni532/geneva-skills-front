@@ -26,6 +26,8 @@ export default function Projects() {
   const [searchQuery, setSearchQuery] = useState("")
   const [categoryFilter, setCategoryFilter] = useState<string>("all")
   const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [selectedSkills, setSelectedSkills] = useState<number[]>([])
+  const [allSkills, setAllSkills] = useState<{ id: number; name: string }[]>([])
   const session = useAuthStore((s) => s.session)
   const navigate = useNavigate()
 
@@ -40,17 +42,28 @@ export default function Projects() {
   async function load() {
     setLoading(true)
     try {
-      const [p, cat] = await Promise.all([
+      const [p, cat, skills] = await Promise.all([
         api.get<ListResponse<Project>>('/api/projects'),
         api.get<ListResponse<Category>>('/api/categories'),
+        api.get<ListResponse<{ id: number; name: string }>>('/api/skills')
       ])
       setProjects(p.items)
       setCategories(cat.items)
+      setAllSkills(skills.items)
     } catch (error) {
       console.error("Erreur lors du chargement des projets", error)
     } finally {
       setLoading(false)
     }
+  }
+
+  // Toggle sélection de compétence
+  const toggleSkill = (skillId: number) => {
+    setSelectedSkills(prev =>
+      prev.includes(skillId)
+        ? prev.filter(id => id !== skillId)
+        : [...prev, skillId]
+    )
   }
 
   async function loadMyApplications() {
@@ -106,8 +119,17 @@ export default function Projects() {
       filtered = filtered.filter(project => project.is_open === 0)
     }
 
+    // Filtre par compétences sélectionnées (doit avoir TOUTES les compétences sélectionnées)
+    if (selectedSkills.length > 0) {
+      filtered = filtered.filter(project =>
+        selectedSkills.every(skillId =>
+          project.skills?.some(projSkill => projSkill.id === skillId)
+        )
+      )
+    }
+
     return filtered
-  }, [projects, searchQuery, categoryFilter, statusFilter])
+  }, [projects, searchQuery, categoryFilter, statusFilter, selectedSkills])
 
   function handleApply(project: Project) {
     if (!session) {
@@ -210,7 +232,43 @@ export default function Projects() {
               </div>
             </div>
 
-            {(searchQuery || categoryFilter !== "all" || statusFilter !== "all") && (
+            {/* Filtre par compétences */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                  <Tag className="h-4 w-4" />
+                  Filtrer par compétences requises {selectedSkills.length > 0 && `(${selectedSkills.length})`}
+                </span>
+                {selectedSkills.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedSkills([])}
+                    className="h-7 text-xs"
+                  >
+                    Réinitialiser
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2 max-h-[200px] overflow-y-auto p-2 border rounded-md bg-gray-50">
+                {allSkills.map(skill => (
+                  <label
+                    key={skill.id}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border cursor-pointer hover:bg-white transition-colors bg-white"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedSkills.includes(skill.id)}
+                      onChange={() => toggleSkill(skill.id)}
+                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm">{skill.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {(searchQuery || categoryFilter !== "all" || statusFilter !== "all" || selectedSkills.length > 0) && (
               <p className="text-sm text-muted-foreground">
                 {filteredProjects.length} projet{filteredProjects.length > 1 ? 's' : ''} trouvé{filteredProjects.length > 1 ? 's' : ''}
               </p>
